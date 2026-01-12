@@ -1,13 +1,23 @@
 import { useState, useEffect } from 'react';
-import type { UserProfile, WorkoutSession, WorkoutRecommendation as IWorkoutRecommendation } from './types';
+import type {
+  UserProfile,
+  WorkoutSession,
+  WorkoutRecommendation as IWorkoutRecommendation,
+  ExcelData,
+  PlannedSession,
+  Machine
+} from './types';
 import { storage } from './utils/storage';
 import { RecommendationEngine } from './utils/recommendationEngine';
 import { FileParser } from './utils/fileParser';
+import { generateNextSession } from './utils/machineSelector';
+import { downloadExcel, addSessionToExcelData, createEmptyExcelData } from './utils/excelExporter';
 import { UserProfileForm } from './components/UserProfileForm';
 import { FileUpload } from './components/FileUpload';
 import { WorkoutHistory } from './components/WorkoutHistory';
 import { WorkoutRecommendation } from './components/WorkoutRecommendation';
 import { ProgressChart } from './components/ProgressChart';
+import { SessionEditor } from './components/SessionEditor';
 
 type Tab = 'profile' | 'upload' | 'history' | 'recommendation' | 'progress';
 
@@ -16,6 +26,12 @@ function App() {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [workoutHistory, setWorkoutHistory] = useState<WorkoutSession[]>([]);
   const [recommendation, setRecommendation] = useState<IWorkoutRecommendation | null>(null);
+
+  // Excel-specific state
+  const [excelData, setExcelData] = useState<ExcelData | null>(null);
+  const [plannedSession, setPlannedSession] = useState<PlannedSession | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const [machines, setMachines] = useState<Machine[]>([]);
 
   // Load data on mount
   useEffect(() => {
@@ -28,13 +44,38 @@ function App() {
     if (history) {
       setWorkoutHistory(history);
     }
+
+    // Try to load cached Excel data
+    const cachedExcelData = localStorage.getItem('fitness_excel_data');
+    if (cachedExcelData) {
+      try {
+        const parsed = JSON.parse(cachedExcelData);
+        setExcelData(parsed);
+        if (parsed.machines) {
+          setMachines(parsed.machines);
+        }
+      } catch (e) {
+        console.error('Failed to parse cached Excel data:', e);
+      }
+    }
   }, []);
 
   const handleSaveProfile = (profile: UserProfile) => {
     setUserProfile(profile);
     storage.saveUserProfile(profile);
+
+    // Update Excel data if exists
+    if (excelData) {
+      const updatedExcelData = {
+        ...excelData,
+        userProfile: profile
+      };
+      setExcelData(updatedExcelData);
+      localStorage.setItem('fitness_excel_data', JSON.stringify(updatedExcelData));
+    }
+
     alert('Profile saved successfully!');
-    if (workoutHistory.length > 0) {
+    if (workoutHistory.length > 0 || excelData) {
       setActiveTab('recommendation');
     } else {
       setActiveTab('upload');
@@ -58,6 +99,34 @@ function App() {
     setActiveTab('history');
   };
 
+  const handleExcelDataLoaded = (data: ExcelData) => {
+    setExcelData(data);
+    setWorkoutHistory(data.sessions);
+    setMachines(data.machines);
+
+    // Merge user profile from Excel if available and no profile set
+    if (data.userProfile && !userProfile) {
+      const mergedProfile: UserProfile = {
+        name: data.userProfile.name || '',
+        age: data.userProfile.age || 0,
+        weight: data.userProfile.weight || 0,
+        height: data.userProfile.height || 0,
+        experience: data.userProfile.experience || 'intermediate',
+        goals: data.userProfile.goals || ['hypertrophy'],
+        preferences: data.userProfile.preferences
+      };
+      setUserProfile(mergedProfile);
+      storage.saveUserProfile(mergedProfile);
+    }
+
+    // Cache Excel data
+    localStorage.setItem('fitness_excel_data', JSON.stringify(data));
+    storage.saveWorkoutHistory(data.sessions);
+
+    alert(`Successfully loaded Excel file with ${data.sessions.length} session(s) and ${data.machines.length} machine(s)!`);
+    setActiveTab('history');
+  };
+
   const generateRecommendation = () => {
     if (!userProfile) {
       alert('Please set up your profile first!');
@@ -65,10 +134,43 @@ function App() {
       return;
     }
 
+    // Use Excel-based recommendation if we have Excel data
+    if (excelData || machines.length > 0) {
+      const session = generateNextSession(
+        workoutHistory,
+        machines.length > 0 ? machines : deriveMachinesFromHistory(workoutHistory),
+        userProfile
+      );
+      setPlannedSession(session);
+      setIsEditing(true);
+      setActiveTab('recommendation');
+      return;
+    }
+
+    // Fallback to original recommendation engine
     const engine = new RecommendationEngine(userProfile, workoutHistory);
     const rec = engine.generateRecommendation();
     setRecommendation(rec);
     setActiveTab('recommendation');
+  };
+
+  // Derive machines from workout history if no machine list available
+  const deriveMachinesFromHistory = (sessions: WorkoutSession[]): Machine[] => {
+    const machineMap = new Map<string, Machine>();
+
+    for (const session of sessions) {
+      for (const exercise of session.exercises) {
+        if (exercise.machine && !machineMap.has(exercise.machine)) {
+          machineMap.set(exercise.machine, {
+            name: exercise.machine,
+            muscleGroup: exercise.muscleGroup || 'Full Body',
+            available: true
+          });
+        }
+      }
+    }
+
+    return Array.from(machineMap.values());
   };
 
   const handleSaveWorkout = () => {
@@ -89,16 +191,62 @@ function App() {
     setActiveTab('history');
   };
 
+  const handleSavePlannedSession = (session: PlannedSession) => {
+    // Update Excel data with new session
+    const currentExcelData = excelData || createEmptyExcelData();
+    const updatedExcelData = addSessionToExcelData(currentExcelData, session);
+
+    setExcelData(updatedExcelData);
+    setWorkoutHistory(updatedExcelData.sessions);
+    setMachines(updatedExcelData.machines);
+
+    // Cache updated data
+    localStorage.setItem('fitness_excel_data', JSON.stringify(updatedExcelData));
+    storage.saveWorkoutHistory(updatedExcelData.sessions);
+
+    // Download updated Excel file
+    try {
+      downloadExcel(updatedExcelData);
+      alert('Session saved! Your updated Excel file has been downloaded.');
+    } catch (error) {
+      console.error('Failed to download Excel:', error);
+      alert('Session saved to app, but Excel download failed. Your data is safe.');
+    }
+
+    setPlannedSession(null);
+    setIsEditing(false);
+    setActiveTab('history');
+  };
+
+  const handleCancelEdit = () => {
+    setPlannedSession(null);
+    setIsEditing(false);
+  };
+
   const handleExport = () => {
-    FileParser.exportToCSV(workoutHistory);
+    if (excelData) {
+      try {
+        downloadExcel(excelData);
+      } catch (error) {
+        console.error('Excel export failed:', error);
+        // Fallback to CSV
+        FileParser.exportToCSV(workoutHistory);
+      }
+    } else {
+      FileParser.exportToCSV(workoutHistory);
+    }
   };
 
   const handleClearData = () => {
     if (confirm('Are you sure you want to clear all data? This cannot be undone.')) {
       storage.clearAllData();
+      localStorage.removeItem('fitness_excel_data');
       setUserProfile(null);
       setWorkoutHistory([]);
       setRecommendation(null);
+      setExcelData(null);
+      setPlannedSession(null);
+      setMachines([]);
       setActiveTab('profile');
       alert('All data cleared!');
     }
@@ -123,6 +271,11 @@ function App() {
               <span className="sm:hidden">FitPlan</span>
             </h1>
             <div className="flex gap-1 sm:gap-2 flex-shrink-0">
+              {excelData && (
+                <span className="hidden sm:flex items-center text-xs text-green-600 bg-green-50 px-2 py-1 rounded">
+                  Excel Mode
+                </span>
+              )}
               {userProfile && (
                 <button
                   onClick={generateRecommendation}
@@ -176,15 +329,47 @@ function App() {
           <UserProfileForm initialProfile={userProfile || undefined} onSave={handleSaveProfile} />
         )}
 
-        {activeTab === 'upload' && <FileUpload onDataLoaded={handleDataLoaded} />}
+        {activeTab === 'upload' && (
+          <FileUpload
+            onDataLoaded={handleDataLoaded}
+            onExcelDataLoaded={handleExcelDataLoaded}
+          />
+        )}
 
         {activeTab === 'history' && (
-          <WorkoutHistory sessions={workoutHistory} onExport={handleExport} />
+          <div>
+            {/* Machine summary if Excel data loaded */}
+            {machines.length > 0 && (
+              <div className="mb-6 p-4 bg-white rounded-lg shadow">
+                <h3 className="text-sm font-semibold text-gray-700 mb-2">Available Machines ({machines.length})</h3>
+                <div className="flex flex-wrap gap-2">
+                  {machines.slice(0, 10).map((machine, index) => (
+                    <span
+                      key={index}
+                      className="text-xs bg-gray-100 text-gray-700 px-2 py-1 rounded"
+                    >
+                      {machine.name} ({machine.muscleGroup})
+                    </span>
+                  ))}
+                  {machines.length > 10 && (
+                    <span className="text-xs text-gray-500">+{machines.length - 10} more</span>
+                  )}
+                </div>
+              </div>
+            )}
+            <WorkoutHistory sessions={workoutHistory} onExport={handleExport} />
+          </div>
         )}
 
         {activeTab === 'recommendation' && (
           <>
-            {recommendation ? (
+            {isEditing && plannedSession ? (
+              <SessionEditor
+                session={plannedSession}
+                onSave={handleSavePlannedSession}
+                onCancel={handleCancelEdit}
+              />
+            ) : recommendation ? (
               <WorkoutRecommendation
                 recommendation={recommendation}
                 onSaveWorkout={handleSaveWorkout}
@@ -214,7 +399,9 @@ function App() {
             data.
           </p>
           <p className="mt-2 text-xs text-gray-500">
-            Data is stored locally in your browser. Clear your browser data to reset.
+            {excelData
+              ? 'Excel mode: Your data is saved to Excel files for portability.'
+              : 'Data is stored locally in your browser. Clear your browser data to reset.'}
           </p>
         </div>
       </footer>
