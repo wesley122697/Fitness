@@ -1,5 +1,8 @@
 import type { ExerciseDefinition } from '../types';
 
+// Re-export ExerciseDefinition for convenience
+export type { ExerciseDefinition } from '../types';
+
 /**
  * Comprehensive exercise library - MACHINES AND CABLES ONLY
  * No free weights (barbells, dumbbells) allowed per requirements

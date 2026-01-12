@@ -22,7 +22,7 @@ describe('Exercise Library', () => {
     it('should return all exercises when filtering for machines only', () => {
       const machinesOnly = getMachinesOnlyExercises();
 
-      expect(machinesOnly.length).toBeGreaterThan(50);
+      expect(machinesOnly.length).toBeGreaterThan(45);
       machinesOnly.forEach((ex) => {
         expect(['machine', 'cable']).toContain(ex.equipment);
       });

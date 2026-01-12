@@ -338,7 +338,7 @@ function calculateActivityMinutes(
  */
 export function generateKeyInsights(
   kpis: KPIMetrics,
-  input: InsightsInput
+  _input: InsightsInput
 ): KeyInsight[] {
   const insights: KeyInsight[] = [];
 

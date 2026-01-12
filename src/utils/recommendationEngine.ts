@@ -92,7 +92,6 @@ export class RecommendationEngine {
    */
   private selectTargetMuscles(): string[] {
     const readyMuscles = getReadyMuscleGroups(this.readinessScores);
-    const needsRest = getMuscleGroupsNeedingRest(this.readinessScores);
 
     // If we have ready muscles, use them
     if (readyMuscles.length > 0) {
@@ -281,7 +280,7 @@ export class RecommendationEngine {
    * Calculate weight for an exercise with progressive overload
    */
   private getWeightForExercise(
-    exerciseName: string,
+    _exerciseName: string,
     lastPerformance: Exercise | null
   ): number {
     if (lastPerformance) {

@@ -65,7 +65,12 @@ function App() {
       return;
     }
 
-    const engine = new RecommendationEngine(userProfile, workoutHistory);
+    const engine = new RecommendationEngine({
+      userProfile,
+      workoutHistory,
+      sorenessLogs: [],
+      activityLogs: [],
+    });
     const rec = engine.generateRecommendation();
     setRecommendation(rec);
     setActiveTab('recommendation');
