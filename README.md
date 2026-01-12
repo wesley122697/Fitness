@@ -43,6 +43,95 @@ npm run dev
 
 4. Open your browser and navigate to `http://localhost:5173`
 
+## 📱 Running on iPhone 17 Pro Max
+
+This app is optimized as a Progressive Web App (PWA) and works perfectly on your iPhone. Here's how to set it up:
+
+### Method 1: Local Network Access (Recommended for Development)
+
+1. **Find your computer's local IP address:**
+   - **Mac:** Open Terminal and run `ifconfig | grep "inet "` or check System Preferences > Network
+   - **Windows:** Open Command Prompt and run `ipconfig`
+   - **Linux:** Run `ip addr show` or `hostname -I`
+   - Look for an address like `192.168.1.x` or `10.0.0.x`
+
+2. **Start the development server** (if not already running):
+   ```bash
+   npm run dev
+   ```
+   The server runs on `0.0.0.0:5173` to allow network access.
+
+3. **On your iPhone:**
+   - Make sure your iPhone is on the same WiFi network as your computer
+   - Open Safari (must use Safari for PWA installation)
+   - Navigate to `http://YOUR_IP_ADDRESS:5173` (replace YOUR_IP_ADDRESS with the IP from step 1)
+   - Example: `http://192.168.1.100:5173`
+
+4. **Install as an App:**
+   - Tap the Share button (square with arrow pointing up) at the bottom
+   - Scroll down and tap "Add to Home Screen"
+   - Customize the name if desired (default: "FitPlan")
+   - Tap "Add"
+   - The app icon will appear on your home screen
+
+5. **Launch the app:**
+   - Tap the icon on your home screen
+   - The app will open in full-screen mode without browser UI
+   - Works offline after first load thanks to service worker caching
+
+### Method 2: Deploy to Cloud (For Permanent Access)
+
+For production use without running a local server:
+
+1. **Deploy to Vercel (Free):**
+   ```bash
+   npm install -g vercel
+   vercel login
+   vercel --prod
+   ```
+
+2. **Deploy to Netlify (Free):**
+   ```bash
+   npm run build
+   # Drag and drop the 'dist' folder to netlify.app/drop
+   ```
+
+3. **After deployment:**
+   - Open the deployment URL in Safari on your iPhone
+   - Follow the same "Add to Home Screen" steps above
+   - Your app will be accessible from anywhere with internet
+
+### PWA Features on iPhone
+
+Once installed, your fitness app will have:
+
+- ✅ Full-screen experience (no browser UI)
+- ✅ Appears on home screen with custom icon
+- ✅ Offline support after first load
+- ✅ Fast loading with service worker caching
+- ✅ Native-like feel and performance
+- ✅ Data persists in local storage
+- ✅ Safe area support for iPhone notch/Dynamic Island
+- ✅ Optimized touch interactions
+
+### Troubleshooting
+
+**Can't connect on iPhone:**
+- Ensure both devices are on the same WiFi network
+- Check if your computer's firewall is blocking port 5173
+- Try disabling VPN if active
+- Restart the dev server with `npm run dev`
+
+**App not installing:**
+- Make sure you're using Safari (not Chrome or other browsers)
+- Check that you're not in Private Browsing mode
+- Clear Safari cache and try again
+
+**Data not persisting:**
+- Don't clear Safari data/cache
+- Make sure you're not in Low Power Mode when first loading
+- Export your data regularly as backup (use the export feature)
+
 ## How to Use
 
 ### 1. Set Up Your Profile

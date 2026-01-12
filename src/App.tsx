@@ -115,27 +115,32 @@ function App() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-100 to-gray-200">
       {/* Header */}
-      <header className="bg-white shadow-md">
-        <div className="max-w-7xl mx-auto px-4 py-4">
-          <div className="flex justify-between items-center">
-            <h1 className="text-3xl font-bold text-gray-800">
-              💪 Fitness Workout Planner
+      <header className="bg-white shadow-md sticky top-0 z-50">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-3 sm:py-4">
+          <div className="flex justify-between items-center gap-2">
+            <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-gray-800 truncate">
+              💪 <span className="hidden sm:inline">Fitness Workout Planner</span>
+              <span className="sm:hidden">FitPlan</span>
             </h1>
-            <div className="flex gap-2">
+            <div className="flex gap-1 sm:gap-2 flex-shrink-0">
               {userProfile && (
                 <button
                   onClick={generateRecommendation}
-                  className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 transition-colors font-medium"
+                  className="bg-blue-600 text-white px-2 sm:px-4 py-2 rounded-md hover:bg-blue-700 active:bg-blue-800 transition-colors font-medium text-xs sm:text-sm whitespace-nowrap"
+                  title="Get Workout Recommendation"
                 >
-                  Get Workout Recommendation
+                  <span className="hidden sm:inline">Get Workout</span>
+                  <span className="sm:hidden">💪</span>
                 </button>
               )}
               {(userProfile || workoutHistory.length > 0) && (
                 <button
                   onClick={handleClearData}
-                  className="bg-red-600 text-white px-4 py-2 rounded-md hover:bg-red-700 transition-colors font-medium"
+                  className="bg-red-600 text-white px-2 sm:px-4 py-2 rounded-md hover:bg-red-700 active:bg-red-800 transition-colors font-medium text-xs sm:text-sm"
+                  title="Clear All Data"
                 >
-                  Clear All Data
+                  <span className="hidden sm:inline">Clear</span>
+                  <span className="sm:hidden">🗑️</span>
                 </button>
               )}
             </div>
@@ -144,21 +149,21 @@ function App() {
       </header>
 
       {/* Navigation */}
-      <nav className="bg-white shadow-sm border-t border-gray-200">
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="flex space-x-1">
+      <nav className="bg-white shadow-sm border-t border-gray-200 sticky top-[60px] sm:top-[68px] z-40">
+        <div className="max-w-7xl mx-auto">
+          <div className="flex overflow-x-auto no-scrollbar">
             {tabs.map(tab => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`px-6 py-3 font-medium transition-colors relative ${
+                className={`flex-shrink-0 px-3 sm:px-6 py-3 font-medium transition-colors relative text-sm sm:text-base whitespace-nowrap ${
                   activeTab === tab.id
                     ? 'text-blue-600 border-b-2 border-blue-600'
-                    : 'text-gray-600 hover:text-gray-800 hover:bg-gray-50'
+                    : 'text-gray-600 hover:text-gray-800 hover:bg-gray-50 active:bg-gray-100'
                 }`}
               >
-                <span className="mr-2">{tab.icon}</span>
-                {tab.label}
+                <span className="mr-1 sm:mr-2">{tab.icon}</span>
+                <span className="hidden xs:inline">{tab.label}</span>
               </button>
             ))}
           </div>
@@ -166,7 +171,7 @@ function App() {
       </nav>
 
       {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 py-8">
+      <main className="max-w-7xl mx-auto px-2 sm:px-4 py-4 sm:py-8 pb-safe">
         {activeTab === 'profile' && (
           <UserProfileForm initialProfile={userProfile || undefined} onSave={handleSaveProfile} />
         )}
