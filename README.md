@@ -1,20 +1,61 @@
-# 💪 Fitness Workout Planner
+# 💪 Machines-Only Workout Tracker
 
-An interactive web application that helps you track your lifting data and get personalized workout recommendations based on your profile and workout history.
+An intelligent, offline-first web application for tracking machine and cable exercises with advanced readiness modeling, smart recommendations, and comprehensive insights. No free weights required - optimized for gym machines only.
 
 ## Features
 
-- **User Profile Management**: Set up your personal information including age, weight, height, experience level, and fitness goals
-- **Data Upload**: Upload your workout history via CSV or JSON files
-- **Workout History**: View and analyze all your past workouts with detailed metrics
-- **Smart Recommendations**: Get AI-powered workout recommendations based on:
-  - Your fitness goals
-  - Experience level
-  - Recent workout history
-  - Muscle group recovery times
-  - Progressive overload principles
-- **Progress Tracking**: Visualize your strength gains and volume progression over time
-- **Data Export**: Export your workout data to CSV format
+### 🏋️ Machines and Cables Only
+- **60+ exercises** exclusively using machines and cables (no barbells or dumbbells)
+- Filter by muscle group, movement pattern, or equipment type
+- Automatic exercise substitution when machines are unavailable
+- Prevent injuries with safe, guided movements
+
+### 🧠 Smart Readiness Model
+- **Pre-session check-in** for muscle soreness rating (0-4 scale)
+- Track non-lifting activities (basketball, StairMaster, running, etc.)
+- **Time decay buckets** (0-24h, 24-48h, 48-72h) for recovery calculation
+- Readiness scores per muscle group (0-100)
+- Automatic volume and intensity adjustments based on fatigue
+
+### 📊 Comprehensive Insights & KPIs
+- **Training metrics**: Sessions, streaks, adherence rate
+- **Volume analysis**: Sets per muscle group with imbalance detection
+- **Progress tracking**: Trends, PRs, e1RM estimates per exercise
+- **Fatigue signals**: Average soreness and readiness trends
+- **Activity summaries**: Basketball and StairMaster load tracking
+- **Key insights** (3-5 rule-based recommendations):
+  - Plateau detection
+  - Deload recommendations
+  - Push/pull and quad/hamstring imbalances
+  - Basketball/cardio overload warnings
+  - Progress recognition and streak celebrations
+
+### ⏱️ Rest Timer
+- Configurable rest periods with presets (60s, 90s, 120s, 180s)
+- Custom timer durations
+- Auto-pause and reset functionality
+- Audio notification on completion
+
+### 💾 Offline-First Storage
+- **IndexedDB** for robust local data storage
+- Full export/import to JSON (complete backup)
+- Migration from localStorage
+- No internet required after initial load
+- Backup reminder system
+
+### 🎯 Intelligent Recommendations
+- Machines-only exercise selection
+- Stable progression (no randomization)
+- Plateau-triggered exercise swaps
+- Last performance hints (previous weight, sets, reps, RIR)
+- Progressive overload with RIR-based adjustments
+- Activity-aware recommendations (basketball, StairMaster factor in)
+
+### 📈 Progress Tracking
+- Visualize strength gains over time
+- Track volume improvements
+- e1RM calculations using Epley formula
+- Trend analysis (improving, plateau, declining)
 
 ## Getting Started
 
@@ -132,6 +173,60 @@ Once installed, your fitness app will have:
 - Make sure you're not in Low Power Mode when first loading
 - Export your data regularly as backup (use the export feature)
 
+## Pre-Session Check-In Flow
+
+The app includes a comprehensive pre-session check-in to optimize your workout recommendations:
+
+### 1. Soreness Assessment
+Rate your current soreness for each muscle group on a 0-4 scale:
+- **0**: No soreness
+- **1**: Mild soreness
+- **2**: Moderate soreness
+- **3**: High soreness
+- **4**: Very high soreness
+
+### 2. Recent Activities (Last 72 Hours)
+Log any non-lifting activities that may affect your readiness:
+- **Activity types**: Basketball, StairMaster, running, cycling, swimming, walking, sports, other
+- **Duration**: Minutes spent
+- **Effort level**: Light, moderate, or hard
+
+### 3. Readiness Calculation
+The app combines:
+- Workout volume from last 72 hours (with time decay buckets)
+- Your soreness ratings
+- Recent activity load
+
+...to generate readiness scores (0-100) for each muscle group and provide smart recommendations.
+
+## Offline Storage & Backup
+
+### IndexedDB Storage
+All data is stored locally in IndexedDB:
+- **User profile** (name, age, weight, goals, experience)
+- **Workout sessions** (exercises, sets, reps, weights, RIR)
+- **Soreness logs** (muscle group ratings by date)
+- **Activity logs** (basketball, StairMaster, etc.)
+- **Settings** (timer config, unavailable machines)
+
+### Export & Import
+**Export your data:**
+1. Click "Export Data" to download a complete JSON backup
+2. File includes all workouts, soreness, activities, and settings
+3. Filename format: `fitness-backup-YYYY-MM-DD.json`
+
+**Import your data:**
+1. Click "Import Data" and select your JSON backup file
+2. All existing data will be replaced
+3. Confirm before importing to avoid data loss
+
+**Recommendation**: Export your data weekly as a backup!
+
+### Migration from LocalStorage
+If you were using the older version with localStorage, your data will be automatically migrated to IndexedDB on first load. The migration preserves:
+- User profile
+- All workout history
+
 ## How to Use
 
 ### 1. Set Up Your Profile
@@ -211,33 +306,99 @@ Navigate to the **Progress** tab to:
 
 ## Recommendation Algorithm
 
-The app uses a smart recommendation engine that considers:
+The app uses an advanced recommendation engine built for machines and cables only:
 
-1. **Muscle Recovery**: Ensures muscle groups have at least 48 hours recovery time
-2. **Progressive Overload**: Automatically suggests 2.5% weight increases
-3. **Experience Level**: Adjusts sets and reps based on your experience
-4. **Goals**: Tailors rep ranges to your specific goals:
-   - Strength: 5 reps
-   - Muscle Gain: 10 reps
-   - Endurance: 15 reps
-5. **Training Frequency**: Adjusts intensity based on recent workout volume
-6. **Balance**: Suggests complementary exercises for a well-rounded workout
+### Input Factors
+1. **Readiness Scores** (0-100 per muscle group):
+   - Recent workout volume with time decay (0-24h, 24-48h, 48-72h)
+   - Soreness levels (0-4 scale)
+   - Non-lifting activity load (basketball, StairMaster, etc.)
+
+2. **Workout History**:
+   - Last 7 days of training
+   - Exercise progression trends
+   - Plateau detection (3+ sessions without progress)
+
+3. **User Profile**:
+   - Experience level (beginner, intermediate, advanced)
+   - Goals (strength, hypertrophy, endurance)
+   - Unavailable machines
+
+### Selection Logic
+1. **Target Muscle Groups**:
+   - Prioritize muscles with readiness score ≥ 70 ("ready")
+   - Avoid muscles with score < 40 ("needs rest")
+   - Group by push/pull/legs for balanced programming
+
+2. **Exercise Selection**:
+   - **Machines and cables only** (no free weights)
+   - Stable progression: Use same exercise until plateau triggered
+   - Plateau swap: Change exercise after 3 sessions without progress
+   - Filter out unavailable machines
+   - Find substitutes with same movement pattern
+
+3. **Sets & Reps**:
+   - Sets based on experience (beginner: 3, intermediate: 4, advanced: 5)
+   - Reduce sets if muscle in "caution" zone (40-70 readiness)
+   - Reps based on goals (strength: 5, hypertrophy: 10, endurance: 15)
+
+4. **Weight Progression**:
+   - Progressive overload based on RIR (reps in reserve):
+     - RIR 0-1: Increase weight 2.5%
+     - RIR 2-3: Maintain weight
+     - RIR 4+: Decrease weight 5%
+   - Default starting weights by experience level
+
+5. **Intensity Adjustment**:
+   - Average readiness ≥ 70: Intense
+   - Average readiness 50-70: Moderate
+   - Average readiness < 50: Light (recovery session)
+
+### Output
+- 5-7 exercises (main + accessories)
+- Sets, reps, weight, RIR for each exercise
+- Estimated duration (3 min/set + 10 min warmup/cooldown)
+- Reasoning explanation
+- Readiness context
+- Substitution suggestions
 
 ## Technology Stack
 
-- **React 18** - UI framework
-- **TypeScript** - Type safety
-- **Vite** - Build tool and dev server
-- **Tailwind CSS** - Styling
-- **LocalStorage** - Data persistence
+- **React 19** - UI framework with latest features
+- **TypeScript 5.9** - Type safety and developer experience
+- **Vite 7** - Lightning-fast build tool and dev server
+- **Tailwind CSS 4** - Utility-first styling
+- **IndexedDB** - Robust client-side storage
+- **Vitest 2** - Unit testing framework
+- **PWA (vite-plugin-pwa)** - Progressive Web App capabilities
 
-## Data Storage
+## Testing
 
-All data is stored locally in your browser using LocalStorage. This means:
-- Your data never leaves your device
-- No internet connection required after initial load
-- Clearing browser data will reset the app
-- Use the export feature to backup your data
+Comprehensive test suite with Vitest:
+
+```bash
+# Run tests
+npm test
+
+# Run tests with UI
+npm test:ui
+```
+
+**Test Coverage:**
+- Exercise library (machines-only filtering, substitutions)
+- Readiness model (time decay, soreness, activity load)
+- Insights engine (KPI calculations, plateau detection, imbalances)
+- 60+ test cases across 3 test suites
+
+## Data Privacy & Storage
+
+All data is stored **locally** in your browser using IndexedDB:
+- ✅ Your data **never leaves your device**
+- ✅ No backend servers or cloud storage
+- ✅ No internet required after initial load
+- ✅ Works completely offline
+- ⚠️ Export backups regularly to prevent data loss
+- ⚠️ Clearing browser data will delete all workouts and settings
 
 ## Building for Production
 
@@ -247,17 +408,42 @@ npm run build
 
 The production build will be in the `dist` folder.
 
+## Architecture
+
+The app is built with a modular architecture:
+
+```
+src/
+├── components/          # React UI components
+│   ├── RestTimer.tsx
+│   ├── SorenessCheckIn.tsx
+│   ├── InsightsScreen.tsx
+│   └── ...
+├── data/               # Exercise library and static data
+│   ├── exerciseLibrary.ts
+│   └── __tests__/
+├── utils/              # Business logic and engines
+│   ├── db.ts                      # IndexedDB wrapper
+│   ├── recommendationEngine.ts    # Workout recommendations
+│   ├── readinessModel.ts          # Readiness calculations
+│   ├── insightsEngine.ts          # KPI and insights
+│   ├── substitutionEngine.ts      # Exercise substitutions
+│   └── __tests__/
+├── types.ts            # TypeScript definitions
+└── App.tsx             # Main application
+```
+
 ## Future Enhancements
 
 Potential features for future versions:
-- Backend integration for cloud storage
-- Mobile app version
+- Backend integration for cloud sync (optional)
 - Exercise form videos and instructions
-- Workout templates for different goals
-- Social features to share workouts
-- Integration with fitness trackers
-- Nutrition tracking
-- Rest timer functionality
+- Workout templates for different split styles
+- Custom exercise library additions
+- Integration with fitness trackers (Apple Health, Google Fit)
+- Nutrition tracking and meal planning
+- Social features to share workouts (opt-in)
+- Deload week automation
 
 ## Contributing
 
