@@ -1,28 +1,78 @@
-import type { UserProfile, WorkoutSession, WorkoutRecommendation, Exercise } from '../types';
+/**
+ * Machines-Only Workout Recommendation Engine
+ * Integrates readiness model, exercise library, and progression logic
+ */
+
+import type {
+  UserProfile,
+  WorkoutSession,
+  WorkoutRecommendation,
+  Exercise,
+  ReadinessScore,
+  SorenessLog,
+  ActivityLog,
+} from '../types';
+import {
+  getMachinesOnlyExercises,
+  getExercisesByMuscle,
+  getExercisesByPattern,
+  type ExerciseDefinition,
+} from '../data/exerciseLibrary';
+import {
+  calculateReadiness,
+  getReadyMuscleGroups,
+  getMuscleGroupsNeedingRest,
+  generateReadinessContext,
+} from './readinessModel';
+
+export interface RecommendationContext {
+  userProfile: UserProfile;
+  workoutHistory: WorkoutSession[];
+  sorenessLogs: SorenessLog[];
+  activityLogs: ActivityLog[];
+  unavailableMachines?: string[];
+}
 
 export class RecommendationEngine {
-  private userProfile: UserProfile;
-  private workoutHistory: WorkoutSession[];
+  private context: RecommendationContext;
+  private readinessScores: ReadinessScore[];
 
-  constructor(userProfile: UserProfile, workoutHistory: WorkoutSession[]) {
-    this.userProfile = userProfile;
-    this.workoutHistory = workoutHistory;
+  constructor(context: RecommendationContext) {
+    this.context = context;
+
+    // Calculate readiness scores
+    this.readinessScores = calculateReadiness({
+      workouts: this.getRecentWorkouts(3), // Last 3 days for readiness
+      soreness: context.sorenessLogs,
+      activities: context.activityLogs,
+    });
   }
 
   generateRecommendation(): WorkoutRecommendation {
-    const recentWorkouts = this.getRecentWorkouts(7); // Last 7 days
-    const muscleGroupRecovery = this.analyzeMuscleGroupRecovery(recentWorkouts);
+    const recentWorkouts = this.getRecentWorkouts(7);
 
-    const suggestedExercises = this.selectExercises(muscleGroupRecovery);
-    const reasoning = this.generateReasoning(muscleGroupRecovery);
-    const intensity = this.determineIntensity(recentWorkouts);
+    // Determine which muscle groups to train based on readiness
+    const targetMuscles = this.selectTargetMuscles();
+
+    // Select exercises for target muscles
+    const suggestedExercises = this.selectExercises(
+      targetMuscles,
+      recentWorkouts
+    );
+
+    // Generate reasoning
+    const reasoning = this.generateReasoning(targetMuscles);
+
+    // Determine intensity based on readiness
+    const intensity = this.determineIntensity();
 
     return {
       suggestedExercises,
       reasoning,
       estimatedDuration: this.estimateDuration(suggestedExercises),
       intensity,
-      focusAreas: this.determineFocusAreas(muscleGroupRecovery),
+      focusAreas: targetMuscles,
+      readinessContext: generateReadinessContext(this.readinessScores),
     };
   }
 
@@ -30,205 +80,397 @@ export class RecommendationEngine {
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - days);
 
-    return this.workoutHistory.filter(workout => {
+    return this.context.workoutHistory.filter((workout) => {
       const workoutDate = new Date(workout.date);
       return workoutDate >= cutoffDate;
     });
   }
 
-  private analyzeMuscleGroupRecovery(workouts: WorkoutSession[]): Map<string, number> {
-    const muscleGroups = new Map<string, number>();
-    const exerciseToMuscleGroup: { [key: string]: string } = {
-      'bench press': 'chest',
-      'squat': 'legs',
-      'deadlift': 'back',
-      'overhead press': 'shoulders',
-      'barbell row': 'back',
-      'pull-up': 'back',
-      'bicep curl': 'arms',
-      'tricep extension': 'arms',
-      'leg press': 'legs',
-      'lat pulldown': 'back',
-      'dumbbell press': 'chest',
-      'leg curl': 'legs',
-      'leg extension': 'legs',
-      'shoulder press': 'shoulders',
-      'lateral raise': 'shoulders',
-    };
+  /**
+   * Select target muscles based on readiness scores
+   * Prioritize muscles that are ready, avoid those needing rest
+   */
+  private selectTargetMuscles(): string[] {
+    const readyMuscles = getReadyMuscleGroups(this.readinessScores);
+    const needsRest = getMuscleGroupsNeedingRest(this.readinessScores);
 
-    workouts.forEach(workout => {
-      workout.exercises.forEach(exercise => {
-        const muscleGroup = exerciseToMuscleGroup[exercise.name.toLowerCase()] || 'other';
-        const daysSince = this.getDaysSince(workout.date);
-        muscleGroups.set(muscleGroup, Math.max(muscleGroups.get(muscleGroup) || 0, daysSince));
-      });
-    });
+    // If we have ready muscles, use them
+    if (readyMuscles.length > 0) {
+      // Group by push/pull/legs for balanced programming
+      const push = readyMuscles.filter((m) =>
+        ['chest', 'shoulders', 'triceps'].includes(m)
+      );
+      const pull = readyMuscles.filter((m) =>
+        ['back', 'biceps'].includes(m)
+      );
+      const legs = readyMuscles.filter((m) =>
+        ['quads', 'hamstrings', 'glutes', 'calves'].includes(m)
+      );
 
-    return muscleGroups;
-  }
+      // Select one category with most ready muscles
+      const categories = [
+        { name: 'push', muscles: push },
+        { name: 'pull', muscles: pull },
+        { name: 'legs', muscles: legs },
+      ].sort((a, b) => b.muscles.length - a.muscles.length);
 
-  private getDaysSince(dateString: string): number {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffTime = Math.abs(now.getTime() - date.getTime());
-    return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-  }
-
-  private selectExercises(
-    muscleRecovery: Map<string, number>
-  ): Exercise[] {
-    const exercises: Exercise[] = [];
-    const muscleGroupExercises: { [key: string]: string[] } = {
-      chest: ['Bench Press', 'Dumbbell Press', 'Incline Press'],
-      back: ['Deadlift', 'Barbell Row', 'Pull-up', 'Lat Pulldown'],
-      legs: ['Squat', 'Leg Press', 'Leg Curl', 'Leg Extension'],
-      shoulders: ['Overhead Press', 'Shoulder Press', 'Lateral Raise'],
-      arms: ['Bicep Curl', 'Tricep Extension'],
-    };
-
-    // Find muscle groups ready for training (>48 hours recovery)
-    const readyMuscleGroups = Array.from(muscleRecovery.entries())
-      .filter(([_, days]) => days >= 2)
-      .map(([group]) => group)
-      .filter(group => group !== 'other');
-
-    // If no muscle groups are ready, recommend active recovery
-    if (readyMuscleGroups.length === 0) {
-      readyMuscleGroups.push('chest', 'arms');
+      // Return top 2-3 muscles from the best category
+      return categories[0].muscles.slice(0, 3);
     }
 
-    // Select exercises for ready muscle groups
-    readyMuscleGroups.slice(0, 3).forEach(muscleGroup => {
-      const availableExercises = muscleGroupExercises[muscleGroup] || [];
-      const selectedExercise = availableExercises[0];
+    // If nothing is ready, do a light recovery session on least-fatigued muscles
+    const cautionMuscles = this.readinessScores
+      .filter((s) => s.recommendation === 'caution')
+      .sort((a, b) => b.score - a.score)
+      .map((s) => s.muscleGroup)
+      .slice(0, 2);
 
-      if (selectedExercise) {
-        const baseWeight = this.getLastWeightForExercise(selectedExercise);
+    return cautionMuscles.length > 0 ? cautionMuscles : ['chest', 'biceps'];
+  }
+
+  /**
+   * Select exercises for target muscles using machines/cables only
+   * Stable selection - only changes when triggered
+   */
+  private selectExercises(
+    targetMuscles: string[],
+    recentWorkouts: WorkoutSession[]
+  ): Exercise[] {
+    const exercises: Exercise[] = [];
+    const unavailable = this.context.unavailableMachines || [];
+
+    // For each target muscle, select 1-2 exercises
+    targetMuscles.forEach((muscle) => {
+      const candidateExercises = getExercisesByMuscle(muscle).filter(
+        (ex) => !unavailable.includes(ex.id)
+      );
+
+      // Find the last exercise used for this muscle
+      const lastUsed = this.findLastUsedExercise(muscle, recentWorkouts);
+
+      // Use the same exercise if recently used (stable progression)
+      let selectedDef: ExerciseDefinition | undefined;
+
+      if (lastUsed && candidateExercises.some((ex) => ex.id === lastUsed.id)) {
+        // Check for plateau trigger
+        if (this.shouldSwapExercise(lastUsed.name)) {
+          // Swap to a different exercise with same pattern
+          selectedDef = candidateExercises.find(
+            (ex) =>
+              ex.movementPattern === lastUsed.movementPattern &&
+              ex.id !== lastUsed.id
+          );
+        } else {
+          selectedDef = lastUsed;
+        }
+      }
+
+      // If no last used or swapped, pick the first available
+      if (!selectedDef) {
+        selectedDef = candidateExercises[0];
+      }
+
+      if (selectedDef) {
+        const lastPerformance = this.getLastPerformance(selectedDef.name);
+
         exercises.push({
-          name: selectedExercise,
-          sets: this.getSetsForExperience(),
+          name: selectedDef.name,
+          sets: this.getSetsForExercise(selectedDef),
           reps: this.getRepsForGoals(),
-          weight: baseWeight,
+          weight: this.getWeightForExercise(selectedDef.name, lastPerformance),
           date: new Date().toISOString(),
+          rir: 2, // Default to 2 reps in reserve
         });
       }
     });
 
-    // Add complementary exercises
+    // Add accessories if needed (core, smaller muscles)
     if (exercises.length < 5) {
-      const complementary = this.getComplementaryExercises(exercises);
-      exercises.push(...complementary);
+      const accessories = this.selectAccessories(exercises, unavailable);
+      exercises.push(...accessories);
     }
 
     return exercises;
   }
 
-  private getLastWeightForExercise(exerciseName: string): number {
-    for (let i = this.workoutHistory.length - 1; i >= 0; i--) {
-      const workout = this.workoutHistory[i];
+  /**
+   * Find the last used exercise definition for a muscle group
+   */
+  private findLastUsedExercise(
+    muscle: string,
+    recentWorkouts: WorkoutSession[]
+  ): ExerciseDefinition | undefined {
+    for (let i = recentWorkouts.length - 1; i >= 0; i--) {
+      const workout = recentWorkouts[i];
+      for (const exercise of workout.exercises) {
+        const candidates = getExercisesByMuscle(muscle);
+        const match = candidates.find(
+          (ex) => ex.name.toLowerCase() === exercise.name.toLowerCase()
+        );
+        if (match) return match;
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Check if we should swap an exercise due to plateau
+   * Plateau = no progress for 3+ consecutive sessions
+   */
+  private shouldSwapExercise(exerciseName: string): boolean {
+    const sessions = this.getExerciseSessions(exerciseName, 5);
+    if (sessions.length < 3) return false;
+
+    // Check if weight or reps have increased in last 3 sessions
+    for (let i = 1; i < Math.min(3, sessions.length); i++) {
+      const current = sessions[i];
+      const previous = sessions[i - 1];
+
+      if (
+        current.weight > previous.weight ||
+        (current.reps || 0) > (previous.reps || 0)
+      ) {
+        return false; // Progress detected, keep exercise
+      }
+    }
+
+    return true; // Plateau detected, swap recommended
+  }
+
+  /**
+   * Get last N sessions for an exercise
+   */
+  private getExerciseSessions(
+    exerciseName: string,
+    limit: number = 5
+  ): Exercise[] {
+    const sessions: Exercise[] = [];
+
+    for (let i = this.context.workoutHistory.length - 1; i >= 0; i--) {
+      const workout = this.context.workoutHistory[i];
       const exercise = workout.exercises.find(
-        e => e.name.toLowerCase() === exerciseName.toLowerCase()
+        (ex) => ex.name.toLowerCase() === exerciseName.toLowerCase()
       );
+
       if (exercise) {
-        return exercise.weight * 1.025; // Progressive overload: 2.5% increase
+        sessions.push(exercise);
+        if (sessions.length >= limit) break;
+      }
+    }
+
+    return sessions.reverse(); // Oldest first
+  }
+
+  /**
+   * Get last performance for an exercise (for display hints)
+   */
+  private getLastPerformance(
+    exerciseName: string
+  ): Exercise | null {
+    for (let i = this.context.workoutHistory.length - 1; i >= 0; i--) {
+      const workout = this.context.workoutHistory[i];
+      const exercise = workout.exercises.find(
+        (ex) => ex.name.toLowerCase() === exerciseName.toLowerCase()
+      );
+      if (exercise) return exercise;
+    }
+    return null;
+  }
+
+  /**
+   * Calculate weight for an exercise with progressive overload
+   */
+  private getWeightForExercise(
+    exerciseName: string,
+    lastPerformance: Exercise | null
+  ): number {
+    if (lastPerformance) {
+      // Progressive overload: 2.5% increase if last RIR was 0-1
+      // Maintain if RIR was 2-3, decrease if RIR was 4+
+      const lastRir = lastPerformance.rir ?? 2;
+
+      if (lastRir <= 1) {
+        return Math.round(lastPerformance.weight * 1.025 * 2) / 2; // Round to nearest 2.5
+      } else if (lastRir <= 3) {
+        return lastPerformance.weight; // Maintain
+      } else {
+        return Math.max(
+          lastPerformance.weight * 0.95,
+          lastPerformance.weight - 5
+        ); // Reduce slightly
       }
     }
 
     // Default starting weights based on experience
     const defaultWeights = {
-      beginner: 45,
-      intermediate: 95,
-      advanced: 135,
+      beginner: 30,
+      intermediate: 60,
+      advanced: 90,
     };
-    return defaultWeights[this.userProfile.experience] || 45;
+    return defaultWeights[this.context.userProfile.experience] || 30;
   }
 
-  private getSetsForExperience(): number {
-    const setsMap = {
+  /**
+   * Determine sets based on readiness and experience
+   */
+  private getSetsForExercise(exercise: ExerciseDefinition): number {
+    const baseSets = {
       beginner: 3,
       intermediate: 4,
       advanced: 5,
-    };
-    return setsMap[this.userProfile.experience] || 3;
+    }[this.context.userProfile.experience];
+
+    // Reduce sets if muscle is in caution zone
+    const muscleReadiness = this.readinessScores.find((s) =>
+      exercise.primaryMuscles.includes(s.muscleGroup)
+    );
+
+    if (muscleReadiness?.recommendation === 'caution') {
+      return Math.max(2, baseSets - 1);
+    }
+
+    return baseSets;
   }
 
+  /**
+   * Get reps based on user goals
+   */
   private getRepsForGoals(): number {
-    const goals = this.userProfile.goals;
+    const goals = this.context.userProfile.goals;
     if (goals.includes('strength')) return 5;
     if (goals.includes('hypertrophy') || goals.includes('muscle gain')) return 10;
     if (goals.includes('endurance')) return 15;
     return 8; // Default
   }
 
-  private getComplementaryExercises(currentExercises: Exercise[]): Exercise[] {
-    const complementary: Exercise[] = [];
-    const accessoryExercises = [
-      'Bicep Curl',
-      'Tricep Extension',
-      'Lateral Raise',
-      'Leg Curl',
-    ];
+  /**
+   * Select accessory exercises (core, small muscles)
+   */
+  private selectAccessories(
+    mainExercises: Exercise[],
+    unavailable: string[]
+  ): Exercise[] {
+    const accessories: Exercise[] = [];
+    const machinesOnly = getMachinesOnlyExercises().filter(
+      (ex) => !unavailable.includes(ex.id)
+    );
 
-    accessoryExercises.slice(0, 5 - currentExercises.length).forEach(name => {
-      complementary.push({
-        name,
-        sets: 3,
-        reps: 12,
-        weight: this.getLastWeightForExercise(name) * 0.7, // Lighter weight for accessories
-        date: new Date().toISOString(),
-      });
+    // Add core if not already included
+    const hasCore = mainExercises.some((ex) => {
+      const def = machinesOnly.find(
+        (d) => d.name.toLowerCase() === ex.name.toLowerCase()
+      );
+      return def?.movementPattern === 'core';
     });
 
-    return complementary;
+    if (!hasCore && accessories.length < 2) {
+      const coreExercises = getExercisesByPattern('core').filter(
+        (ex) => !unavailable.includes(ex.id)
+      );
+      if (coreExercises.length > 0) {
+        accessories.push({
+          name: coreExercises[0].name,
+          sets: 3,
+          reps: 12,
+          weight: this.getWeightForExercise(coreExercises[0].name, null),
+          date: new Date().toISOString(),
+          rir: 2,
+        });
+      }
+    }
+
+    // Add arms if not included
+    const hasArms = mainExercises.some((ex) =>
+      ex.name.toLowerCase().includes('curl') ||
+      ex.name.toLowerCase().includes('tricep')
+    );
+
+    if (!hasArms && accessories.length < 2) {
+      const armExercises = machinesOnly.filter(
+        (ex) =>
+          (ex.primaryMuscles.includes('biceps') ||
+            ex.primaryMuscles.includes('triceps')) &&
+          !unavailable.includes(ex.id)
+      );
+
+      if (armExercises.length > 0) {
+        accessories.push({
+          name: armExercises[0].name,
+          sets: 3,
+          reps: 12,
+          weight: this.getWeightForExercise(armExercises[0].name, null),
+          date: new Date().toISOString(),
+          rir: 2,
+        });
+      }
+    }
+
+    return accessories;
   }
 
-  private generateReasoning(
-    muscleRecovery: Map<string, number>
-  ): string {
+  /**
+   * Generate human-readable reasoning
+   */
+  private generateReasoning(targetMuscles: string[]): string {
     const reasons: string[] = [];
 
-    const recoveredMuscles = Array.from(muscleRecovery.entries())
-      .filter(([_, days]) => days >= 2)
-      .map(([group]) => group);
+    const readyMuscles = getReadyMuscleGroups(this.readinessScores);
+    const needsRest = getMuscleGroupsNeedingRest(this.readinessScores);
 
-    if (recoveredMuscles.length > 0) {
+    if (readyMuscles.length > 0) {
       reasons.push(
-        `Your ${recoveredMuscles.join(', ')} muscle groups have had adequate recovery time (48+ hours).`
+        `Your ${targetMuscles.join(', ')} are well-recovered and ready for training.`
+      );
+    } else {
+      reasons.push(
+        `Most muscles need caution. This is a lighter session for ${targetMuscles.join(', ')}.`
       );
     }
 
-    if (this.workoutHistory.length > 0) {
-      const lastWorkout = this.workoutHistory[this.workoutHistory.length - 1];
-      const daysSinceLast = this.getDaysSince(lastWorkout.date);
-      reasons.push(`It's been ${daysSinceLast} days since your last workout.`);
+    if (needsRest.length > 0) {
+      reasons.push(
+        `Avoiding ${needsRest.join(', ')} due to recent training or high soreness.`
+      );
     }
 
-    reasons.push(
-      `This workout is designed for your ${this.userProfile.experience} level and focuses on ${this.userProfile.goals.join(', ')}.`
-    );
+    const recentActivities = this.context.activityLogs.filter((log) => {
+      const logDate = new Date(log.date);
+      const hoursAgo =
+        (new Date().getTime() - logDate.getTime()) / (1000 * 60 * 60);
+      return hoursAgo <= 48;
+    });
+
+    if (recentActivities.length > 0) {
+      const activityTypes = [
+        ...new Set(recentActivities.map((a) => a.activityType)),
+      ];
+      reasons.push(
+        `Recent ${activityTypes.join(', ')} activity factored into readiness.`
+      );
+    }
 
     return reasons.join(' ');
   }
 
-  private determineIntensity(recentWorkouts: WorkoutSession[]): 'light' | 'moderate' | 'intense' {
-    if (recentWorkouts.length === 0) return 'moderate';
+  /**
+   * Determine intensity based on average readiness
+   */
+  private determineIntensity(): 'light' | 'moderate' | 'intense' {
+    const avgReadiness =
+      this.readinessScores.reduce((sum, s) => sum + s.score, 0) /
+      this.readinessScores.length;
 
-    const workoutCount = recentWorkouts.length;
-    if (workoutCount >= 5) return 'light'; // Active recovery
-    if (workoutCount >= 3) return 'moderate';
-    return 'intense';
+    if (avgReadiness >= 70) return 'intense';
+    if (avgReadiness >= 50) return 'moderate';
+    return 'light';
   }
 
+  /**
+   * Estimate workout duration
+   */
   private estimateDuration(exercises: Exercise[]): number {
-    // Estimate 3 minutes per set + 5 minutes warmup + 5 minutes cooldown
+    // 3 minutes per set + 10 minutes warmup/cooldown
     const totalSets = exercises.reduce((sum, ex) => sum + ex.sets, 0);
     return totalSets * 3 + 10;
-  }
-
-  private determineFocusAreas(muscleRecovery: Map<string, number>): string[] {
-    return Array.from(muscleRecovery.entries())
-      .filter(([_, days]) => days >= 2)
-      .map(([group]) => group)
-      .slice(0, 3);
   }
 }
